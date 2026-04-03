@@ -1,0 +1,112 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           Int       @id @default(autoincrement())
+  email        String    @unique
+  name         String
+  passwordHash String
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  sessions     Session[]
+  teams        Team[]
+  matches      Match[]
+}
+
+model Session {
+  id        Int      @id @default(autoincrement())
+  token     String   @unique
+  userId    Int
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Team {
+  id          Int      @id @default(autoincrement())
+  userId      Int
+  name        String
+  logoUrl     String?
+  createdAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  players     Player[]
+  homeMatches Match[]  @relation("TeamA")
+  awayMatches Match[]  @relation("TeamB")
+
+  @@unique([userId, name])
+  @@index([userId])
+}
+
+model Player {
+  id           Int          @id @default(autoincrement())
+  name         String
+  // Store role as text because SQLite does not support Prisma enums.
+  role         String
+  teamId       Int
+  createdAt    DateTime     @default(now())
+  team         Team         @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  battingBalls BallByBall[] @relation("Batsman")
+  bowlingBalls BallByBall[] @relation("Bowler")
+
+  @@index([teamId])
+}
+
+model Match {
+  id                  Int         @id @default(autoincrement())
+  userId              Int
+  teamAId             Int
+  teamBId             Int
+  totalOvers          Int
+  // Store toss winner team id so the setup screen can drive innings order.
+  tossWinnerTeamId    Int?
+  // Expected values: BAT or BOWL.
+  tossDecision        String?
+  battingFirstTeamId  Int?
+  bowlingFirstTeamId  Int?
+  openingStrikerId    Int?
+  openingNonStrikerId Int?
+  openingBowlerId     Int?
+  // Expected values: SCHEDULED, LIVE, COMPLETED.
+  matchStatus         String      @default("SCHEDULED")
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
+  user                User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  teamA               Team        @relation("TeamA", fields: [teamAId], references: [id], onDelete: Restrict)
+  teamB               Team        @relation("TeamB", fields: [teamBId], references: [id], onDelete: Restrict)
+  balls               BallByBall[]
+
+  @@index([userId])
+  @@index([teamAId])
+  @@index([teamBId])
+}
+
+model BallByBall {
+  id             Int        @id @default(autoincrement())
+  matchId        Int
+  inningNumber   Int
+  overNumber     Int
+  ballNumber     Int
+  bowlerId       Int
+  batsmanId      Int
+  runsScored     Int        @default(0)
+  // Expected values: WIDE, NO_BALL, BYE, LEG_BYE.
+  extraType      String?
+  isWicket       Boolean    @default(false)
+  // Expected values: BOWLED, CAUGHT, LBW, RUN_OUT, STUMPED, HIT_WICKET.
+  wicketType     String?
+  wicketPlayerId Int?
+  createdAt      DateTime   @default(now())
+  match          Match      @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  bowler         Player     @relation("Bowler", fields: [bowlerId], references: [id], onDelete: Restrict)
+  batsman        Player     @relation("Batsman", fields: [batsmanId], references: [id], onDelete: Restrict)
+
+  @@index([matchId, inningNumber, overNumber, ballNumber])
+}
